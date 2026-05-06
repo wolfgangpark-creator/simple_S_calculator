@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>miLab 수평축 모터 단순화 안전률 계산</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@300;400;500&display=swap');
+  :root{
+    --bg:#0d0f12;--bg2:#13161b;--bg3:#1a1e25;
+    --border:#2a2f3a;--accent:#00d4aa;--accent2:#0099ff;
+    --warn:#f5a623;--danger:#e8445a;
+    --text:#e8ecf4;--text2:#8892a4;--text3:#4a5260;
+    --mono:'IBM Plex Mono',monospace;--sans:'IBM Plex Sans KR',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;}
+  .header{background:var(--bg2);border-bottom:1px solid var(--border);padding:20px 32px;display:flex;align-items:center;gap:16px;}
+  .header-logo{width:36px;height:36px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .header-title{font-family:var(--mono);font-size:15px;font-weight:600;color:var(--text);letter-spacing:0.02em;}
+  .header-sub{font-size:11px;color:var(--text3);font-family:var(--mono);margin-top:2px;letter-spacing:0.05em;text-transform:uppercase;}
+  .main{max-width:1140px;margin:0 auto;padding:32px 24px;display:grid;grid-template-columns:310px 1fr;gap:24px;align-items:start;}
+  @media(max-width:820px){.main{grid-template-columns:1fr;padding:16px;}}
+  .panel{background:var(--bg2);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+  .panel-header{padding:14px 18px;border-bottom:1px solid var(--border);font-family:var(--mono);font-size:11px;font-weight:500;color:var(--text2);text-transform:uppercase;letter-spacing:0.08em;display:flex;align-items:center;gap:8px;}
+  .panel-header::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0;}
+  .panel-body{padding:18px;}
+  .input-group{margin-bottom:16px;}
+  .input-group-title{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--border);}
+  .input-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px;}
+  .input-row-1{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:8px;}
+  .input-item{display:flex;flex-direction:column;gap:5px;}
+  .input-item label{font-size:11px;color:var(--text2);font-family:var(--mono);}
+  .input-item input{background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:var(--mono);font-size:13px;padding:8px 10px;outline:none;width:100%;transition:border-color 0.15s;}
+  .input-item input:focus{border-color:var(--accent);}
+  .input-item input.friction-input{border-color:rgba(245,166,35,0.4);}
+  .input-item input.friction-input:focus{border-color:var(--warn);}
+  .calc-btn{width:100%;padding:12px;background:var(--accent);color:#0d0f12;border:none;border-radius:8px;font-family:var(--mono);font-size:13px;font-weight:600;cursor:pointer;letter-spacing:0.05em;transition:opacity 0.15s,transform 0.1s;margin-top:4px;}
+  .calc-btn:hover{opacity:0.88;}.calc-btn:active{transform:scale(0.98);}
+  .right-col{display:flex;flex-direction:column;gap:20px;}
+  .metric-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
+  @media(max-width:600px){.metric-grid{grid-template-columns:repeat(2,1fr);}}
+  .metric-card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:14px 16px;position:relative;overflow:hidden;}
+  .metric-card.highlight::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--accent);}
+  .metric-card.highlight{border-color:var(--accent);}
+  .metric-card.warn-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--warn);}
+  .metric-card.warn-card{border-color:var(--warn);}
+  .metric-card.danger-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--danger);}
+  .metric-card.danger-card{border-color:var(--danger);}
+  .metric-label{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px;}
+  .metric-value{font-family:var(--mono);font-size:20px;font-weight:600;color:var(--text);}
+  .metric-unit{font-size:11px;color:var(--text3);font-family:var(--mono);margin-top:2px;}
+  .good{color:var(--accent)!important;}.warn{color:var(--warn)!important;}.bad{color:var(--danger)!important;}
+  .profile-badge{display:inline-block;font-family:var(--mono);font-size:10px;padding:2px 8px;border-radius:4px;margin-left:8px;vertical-align:middle;}
+  .badge-tri{background:rgba(245,166,35,0.15);color:var(--warn);border:1px solid rgba(245,166,35,0.3);}
+  .badge-trap{background:rgba(0,212,170,0.12);color:var(--accent);border:1px solid rgba(0,212,170,0.25);}
+  .detail-table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px;}
+  .detail-table tr{border-bottom:1px solid var(--border);}
+  .detail-table tr:last-child{border-bottom:none;}
+  .detail-table td{padding:7px 12px;color:var(--text);}
+  .detail-table td:nth-child(odd){color:var(--text2);width:28%;}
+  .detail-table td:nth-child(even){color:var(--text);text-align:right;font-weight:500;}
+  .detail-table tr:hover{background:rgba(255,255,255,0.02);}
+  .detail-table .friction-row td{color:var(--warn)!important;}
+  .detail-table .friction-row td:nth-child(odd){color:rgba(245,166,35,0.7)!important;}
+  .chart-legend{display:flex;flex-wrap:wrap;gap:16px;padding:0 4px 10px;font-family:var(--mono);font-size:11px;color:var(--text2);}
+  .legend-item{display:flex;align-items:center;gap:6px;}
+  .legend-swatch{width:14px;height:3px;border-radius:2px;flex-shrink:0;}
+  .chart-wrap{position:relative;width:100%;height:290px;}
+  .torque-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .torque-card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:14px 16px;}
+  .torque-title{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;}
+  .torque-bar-wrap{margin-bottom:6px;}
+  .torque-bar-label{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--text2);margin-bottom:4px;}
+  .torque-bar-bg{height:8px;background:var(--border);border-radius:4px;overflow:hidden;position:relative;}
+  .torque-bar-fill{height:100%;border-radius:4px;transition:width 0.4s ease;}
+  .torque-bar-friction{position:absolute;top:0;height:100%;background:rgba(245,166,35,0.45);border-radius:0;}
+  .torque-sub{font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:4px;}
+  .vpeak-note{font-family:var(--mono);font-size:11px;color:var(--warn);margin-top:8px;padding:6px 10px;background:rgba(245,166,35,0.08);border:1px solid rgba(245,166,35,0.2);border-radius:6px;}
+  .friction-section{background:rgba(245,166,35,0.05);border:1px solid rgba(245,166,35,0.2);border-radius:8px;padding:12px 14px;margin-bottom:16px;}
+  .friction-section .input-group-title{color:rgba(245,166,35,0.7);}
+  .footer{text-align:center;padding:24px;font-family:var(--mono);font-size:11px;color:var(--text3);border-top:1px solid var(--border);margin-top:8px;}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-logo">
+    <svg viewBox="0 0 20 20" fill="none" width="20" height="20">
+      <rect x="2" y="10" width="3" height="8" fill="#0d0f12"/>
+      <rect x="7" y="6" width="3" height="12" fill="#0d0f12"/>
+      <rect x="12" y="2" width="3" height="16" fill="#0d0f12"/>
+      <polyline points="3.5,10 8.5,6 13.5,2" stroke="#0d0f12" stroke-width="1.5" fill="none"/>
+    </svg>
+  </div>
+  <div>
+    <div class="header-title">miLab 수평축 모터 단순화 안전률 계산</div>
+    <div class="header-sub">Horizontal Axis · Wire Drive · Stepper Motor · ISO Motion Profile · v3.1</div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="panel">
+    <div class="panel-header">입력 파라미터</div>
+    <div class="panel-body">
+
+      <div class="input-group">
+        <div class="input-group-title">모션 프로파일 (실측치)</div>
+        <div class="input-row">
+          <div class="input-item">
+            <label>Vmax (mm/s)</label>
+            <input type="number" id="inp_vmax" value="15" step="0.01">
+          </div>
+          <div class="input-item">
+            <label>이송거리 (mm)</label>
+            <input type="number" id="inp_dist" value="0.7658" step="0.0001">
+          </div>
+        </div>
+        <div class="input-row">
+          <div class="input-item">
+            <label>Amax 실측 (mm/s²)</label>
+            <input type="number" id="inp_amax" value="178" step="1">
+          </div>
+          <div class="input-item">
+            <label>Dmax 실측 (mm/s²)</label>
+            <input type="number" id="inp_dmax" value="282" step="1">
+          </div>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <div class="input-group-title">기구 파라미터</div>
+        <div class="input-row">
+          <div class="input-item">
+            <label>이송체 질량 (g)</label>
+            <input type="number" id="inp_mass" value="702" step="1">
+          </div>
+          <div class="input-item">
+            <label>구동풀리 직경 + 와이어 직경×2 (mm)</label>
+            <input type="number" id="inp_pulley" value="17" step="0.1">
+          </div>
+        </div>
+      </div>
+
+      <div class="friction-section">
+        <div class="input-group-title">마찰 부하</div>
+        <div class="input-row">
+          <div class="input-item">
+            <label>마찰 계수 μ</label>
+            <input type="number" id="inp_mu" value="0.5" step="0.01" class="friction-input">
+          </div>
+          <div class="input-item">
+            <label>중력가속도 (m/s²)</label>
+            <input type="number" id="inp_gravity" value="9.81" step="0.01" class="friction-input">
+          </div>
+        </div>
+        <div style="font-family:var(--mono);font-size:11px;color:rgba(245,166,35,0.7);margin-top:2px;">
+          마찰 토크 = μ × m × g × r
+        </div>
+      </div>
+
+      <div class="input-group">
+        <div class="input-group-title">모터 스펙</div>
+        <div class="input-row">
+          <div class="input-item">
+            <label>MAX 토크 (Nm)</label>
+            <input type="number" id="inp_tmax" value="0.31" step="0.01">
+          </div>
+          <div class="input-item">
+            <label>정격 토크 (Nm)</label>
+            <input type="number" id="inp_trate" value="0.26" step="0.01">
+          </div>
+        </div>
+      </div>
+
+      <button class="calc-btn" onclick="calculate()">계산 실행</button>
+    </div>
+  </div>
+
+  <div class="right-col">
+
+    <div class="panel">
+      <div class="panel-header">
+        계산 결과
+        <span id="profile-badge" class="profile-badge badge-tri">삼각형</span>
+      </div>
+      <div class="panel-body">
+        <div class="metric-grid" style="margin-bottom:16px">
+          <div class="metric-card highlight" id="card_vpeak">
+            <div class="metric-label">Vpeak (실제)</div>
+            <div class="metric-value" id="res_vpeak">—</div>
+            <div class="metric-unit">mm/s</div>
+          </div>
+          <div class="metric-card" id="card_ttravel">
+            <div class="metric-label">이송시간</div>
+            <div class="metric-value" id="res_ttravel">—</div>
+            <div class="metric-unit">ms</div>
+          </div>
+          <div class="metric-card" id="card_s2">
+            <div class="metric-label">S2 안전률</div>
+            <div class="metric-value" id="res_s2">—</div>
+            <div class="metric-unit">MAX 토크 기준</div>
+          </div>
+          <div class="metric-card" id="card_s3">
+            <div class="metric-label">S3 안전률</div>
+            <div class="metric-value" id="res_s3">—</div>
+            <div class="metric-unit">정격 토크 기준</div>
+          </div>
+        </div>
+
+        <table class="detail-table">
+          <tr><td>가속 시간</td><td id="r_tacc">—</td><td>가속 거리</td><td id="r_dacc">—</td></tr>
+          <tr><td>등속 시간</td><td id="r_tconst">—</td><td>등속 거리</td><td id="r_dconst">—</td></tr>
+          <tr><td>감속 시간</td><td id="r_tdec">—</td><td>감속 거리</td><td id="r_ddec">—</td></tr>
+          <tr><td>가속 힘 (관성)</td><td id="r_facc">—</td><td>감속 힘 (관성)</td><td id="r_fdec">—</td></tr>
+          <tr class="friction-row"><td>마찰력</td><td id="r_ffriction">—</td><td>마찰 토크</td><td id="r_tfriction">—</td></tr>
+          <tr><td>MAX 토크 (S2)</td><td id="r_ts2">—</td><td>RMS 토크 (S3)</td><td id="r_ts3">—</td></tr>
+          <tr><td>토크 분해</td><td colspan="3" id="r_torque_breakdown" style="text-align:right;color:var(--text2);font-size:11px">—</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">토크 여유율 (마찰 포함)</div>
+      <div class="panel-body">
+        <div class="torque-row">
+          <div class="torque-card">
+            <div class="torque-title">S2 — MAX 토크</div>
+            <div class="torque-bar-wrap">
+              <div class="torque-bar-label">
+                <span id="bar_s2_used">사용: —</span><span id="bar_s2_limit">한계: —</span>
+              </div>
+              <div class="torque-bar-bg">
+                <div class="torque-bar-fill" id="bar_s2_fill" style="width:0%"></div>
+                <div class="torque-bar-friction" id="bar_s2_friction" style="left:0%;width:0%"></div>
+              </div>
+            </div>
+            <div class="torque-sub">
+              관성 <span id="bar_s2_inertia_pct" style="color:var(--accent2)">—</span>
+              + 마찰 <span id="bar_s2_friction_pct" style="color:var(--warn)">—</span>
+            </div>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--text2);margin-top:6px">안전률 <span id="bar_s2_ratio" style="font-weight:500">—</span></div>
+          </div>
+          <div class="torque-card">
+            <div class="torque-title">S3 — RMS 토크</div>
+            <div class="torque-bar-wrap">
+              <div class="torque-bar-label">
+                <span id="bar_s3_used">사용: —</span><span id="bar_s3_limit">한계: —</span>
+              </div>
+              <div class="torque-bar-bg">
+                <div class="torque-bar-fill" id="bar_s3_fill" style="width:0%"></div>
+                <div class="torque-bar-friction" id="bar_s3_friction" style="left:0%;width:0%"></div>
+              </div>
+            </div>
+            <div class="torque-sub">
+              관성 <span id="bar_s3_inertia_pct" style="color:var(--accent2)">—</span>
+              + 마찰 <span id="bar_s3_friction_pct" style="color:var(--warn)">—</span>
+            </div>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--text2);margin-top:6px">안전률 <span id="bar_s3_ratio" style="font-weight:500">—</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">V-T 그래프</div>
+      <div class="panel-body">
+        <div class="chart-legend">
+          <div class="legend-item">
+            <div class="legend-swatch" style="background:#00d4aa"></div>
+            <span>속도 — 왼쪽 Y축 (mm/s)</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-swatch" style="background:#e8445a"></div>
+            <span>가속도 — 오른쪽 Y축 (mm/s²)</span>
+          </div>
+          <div class="legend-item" id="legend_vpeak" style="display:none">
+            <div class="legend-swatch" style="background:#f5a623"></div>
+            <span style="color:#f5a623">Vpeak (Vmax 미달)</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="vtChart" role="img" aria-label="속도-시간 그래프">V-T 프로파일</canvas>
+        </div>
+        <div class="vpeak-note" id="vpeak_note" style="display:none"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="footer">miLab · ME Cell · Horizontal Axis Wire Drive Safety Calculator · v3.1</div>
+
+<script>
+let vtChartInst = null;
+
+function scHex(v,lo,hi){return v>=hi?'#00d4aa':v>=lo?'#f5a623':'#e8445a';}
+function scCls(v,lo,hi){return v>=hi?'good':v>=lo?'warn':'bad';}
+function ccCls(v,lo,hi){return v>=hi?'highlight':v>=lo?'warn-card':'danger-card';}
+function set(id,val){document.getElementById(id).textContent=val;}
+function setVC(id,val,cls){const e=document.getElementById(id);e.textContent=val;e.className='metric-value '+cls;}
+function setCC(id,cls){document.getElementById(id).className='metric-card '+cls;}
+
+function calculate(){
+  const Vm   = parseFloat(document.getElementById('inp_vmax').value);
+  const Am   = parseFloat(document.getElementById('inp_amax').value);
+  const Dm   = parseFloat(document.getElementById('inp_dmax').value);
+  const dmm  = parseFloat(document.getElementById('inp_dist').value);
+  const mg   = parseFloat(document.getElementById('inp_mass').value);
+  const pd   = parseFloat(document.getElementById('inp_pulley').value);
+  const mu   = parseFloat(document.getElementById('inp_mu').value);
+  const grav = parseFloat(document.getElementById('inp_gravity').value);
+  const Tmax = parseFloat(document.getElementById('inp_tmax').value);
+  const Tr   = parseFloat(document.getElementById('inp_trate').value);
+
+  const dist=dmm/1000, mass=mg/1000, r=pd/2/1000;
+  const A=Am/1000, D=Dm/1000, V=Vm/1000;
+
+  /* 프로파일 계산 */
+  const da=V*V/(2*A), dd=V*V/(2*D), dc=dist-da-dd;
+  const isTri=dc<=1e-9;
+  let Vp,ta,td,tc,dac,ddc,dcc;
+  if(isTri){
+    Vp=Math.sqrt(2*dist*A*D/(A+D));
+    ta=Vp/A; td=Vp/D; tc=0;
+    dac=Vp*Vp/(2*A); ddc=Vp*Vp/(2*D); dcc=0;
+  } else {
+    Vp=V; ta=V/A; td=V/D; tc=dc/V;
+    dac=da; ddc=dd; dcc=dc;
+  }
+  const tt=ta+tc+td;
+  const Ar=Vp/ta, Dr=Vp/td;
+
+  /* 관성 힘 */
+  const Fa_inertia = mass*Ar;
+  const Fd_inertia = mass*Dr;
+
+  /* 마찰 힘 & 토크 */
+  const F_friction  = mu*mass*grav;
+  const T_friction  = F_friction*r;
+
+  /* 총 힘: 가속 시 마찰은 운동 반대방향(저항), 감속 시도 같은 방향 저항 */
+  const Fa_total = Fa_inertia + F_friction;
+  const Fd_total = Fd_inertia + F_friction;
+
+  /* S2: MAX 토크 = 가속 시 (관성+마찰) */
+  const Ts2 = Fa_total * r;
+
+  /* S3: RMS 토크 — 가속/감속 구간 모두 마찰 부하 포함 */
+  const F_rms_inertia = Math.sqrt((Fa_inertia*Fa_inertia*ta + Fd_inertia*Fd_inertia*td)/tt);
+  const T_rms_inertia = F_rms_inertia * r;
+  /* 마찰은 이송 전 구간(tt) 동안 상시 작용 */
+  const T_rms_friction = T_friction; /* 상수 부하이므로 RMS = 평균값 */
+  /* 복합 RMS: √(T_inertia_rms² + T_friction²) — 독립 성분 합성 */
+  const Ts3 = Math.sqrt(T_rms_inertia*T_rms_inertia + T_rms_friction*T_rms_friction);
+
+  const s2=Tmax/Ts2, s3=Tr/Ts3;
+
+  /* UI 업데이트 */
+  const bdg=document.getElementById('profile-badge');
+  bdg.textContent=isTri?'삼각형 프로파일':'사다리꼴 프로파일';
+  bdg.className='profile-badge '+(isTri?'badge-tri':'badge-trap');
+
+  set('res_vpeak',(Vp*1000).toFixed(2));
+  set('res_ttravel',(tt*1000).toFixed(1));
+  setVC('res_s2',s2.toFixed(1)+'배',scCls(s2,5,10));
+  setVC('res_s3',s3.toFixed(1)+'배',scCls(s3,5,10));
+  setCC('card_s2',ccCls(s2,5,10));
+  setCC('card_s3',ccCls(s3,5,10));
+
+  set('r_tacc',(ta*1000).toFixed(2)+' ms'); set('r_dacc',(dac*1000).toFixed(4)+' mm');
+  set('r_tconst',(tc*1000).toFixed(2)+' ms'); set('r_dconst',(dcc*1000).toFixed(4)+' mm');
+  set('r_tdec',(td*1000).toFixed(2)+' ms'); set('r_ddec',(ddc*1000).toFixed(4)+' mm');
+  set('r_facc', Fa_inertia.toFixed(4)+' N (관성)  →  '+Fa_total.toFixed(4)+' N (총)');
+  set('r_fdec', Fd_inertia.toFixed(4)+' N (관성)  →  '+Fd_total.toFixed(4)+' N (총)');
+  set('r_ffriction', F_friction.toFixed(4)+' N');
+  set('r_tfriction', T_friction.toExponential(3)+' Nm  ('+T_friction.toFixed(5)+' Nm)');
+  set('r_ts2', Ts2.toExponential(3)+' Nm');
+  set('r_ts3', Ts3.toExponential(3)+' Nm');
+  set('r_torque_breakdown',
+    'S2: 관성 '+(Fa_inertia*r).toExponential(2)+' + 마찰 '+T_friction.toExponential(2)+
+    ' = '+Ts2.toExponential(3)+' Nm');
+
+  /* 토크 바 */
+  const T_inertia_s2 = Fa_inertia*r;
+  const p2_total = Math.min((Ts2/Tmax)*100,100);
+  const p2_friction = Math.min((T_friction/Tmax)*100,100);
+  const p2_inertia  = Math.min((T_inertia_s2/Tmax)*100,100);
+
+  const p3_total = Math.min((Ts3/Tr)*100,100);
+  const p3_friction = Math.min((T_rms_friction/Tr)*100,100);
+  const p3_inertia  = Math.min((T_rms_inertia/Tr)*100,100);
+
+  const f2=document.getElementById('bar_s2_fill'), frc2=document.getElementById('bar_s2_friction');
+  const f3=document.getElementById('bar_s3_fill'), frc3=document.getElementById('bar_s3_friction');
+
+  f2.style.width=p2_total.toFixed(1)+'%'; f2.style.background=scHex(s2,5,10);
+  frc2.style.left=p2_inertia.toFixed(1)+'%';
+  frc2.style.width=p2_friction.toFixed(1)+'%';
+
+  f3.style.width=p3_total.toFixed(1)+'%'; f3.style.background=scHex(s3,5,10);
+  frc3.style.left=p3_inertia.toFixed(1)+'%';
+  frc3.style.width=p3_friction.toFixed(1)+'%';
+
+  set('bar_s2_used','사용: '+Ts2.toExponential(3)+' Nm');
+  set('bar_s2_limit','한계: '+Tmax.toFixed(2)+' Nm');
+  set('bar_s3_used','사용: '+Ts3.toExponential(3)+' Nm');
+  set('bar_s3_limit','한계: '+Tr.toFixed(2)+' Nm');
+
+  const r2=document.getElementById('bar_s2_ratio'), r3=document.getElementById('bar_s3_ratio');
+  r2.textContent=s2.toFixed(1)+'배'; r2.style.color=scHex(s2,5,10);
+  r3.textContent=s3.toFixed(1)+'배'; r3.style.color=scHex(s3,5,10);
+
+  set('bar_s2_inertia_pct', p2_inertia.toFixed(1)+'%');
+  set('bar_s2_friction_pct', p2_friction.toFixed(1)+'%');
+  set('bar_s3_inertia_pct', p3_inertia.toFixed(1)+'%');
+  set('bar_s3_friction_pct', p3_friction.toFixed(1)+'%');
+
+  const note=document.getElementById('vpeak_note'), lgvp=document.getElementById('legend_vpeak');
+  if(isTri){
+    note.style.display='block';
+    note.textContent='* Vmax('+Vm.toFixed(2)+' mm/s) 미달성 — 실제 Vpeak = '+(Vp*1000).toFixed(2)+' mm/s';
+    lgvp.style.display='flex';
+  } else {
+    note.style.display='none'; lgvp.style.display='none';
+  }
+
+  buildChart(ta,tc,td,Vp*1000,Ar*1000,Dr*1000,isTri,Vm);
+}
+
+function buildChart(ta,tc,td,Vpeak,Areal,Dreal,isTri,Vmax_in){
+  const tot=ta+tc+td, N=600;
+  const labs=[],vel=[],acc=[];
+  for(let i=0;i<=N;i++){
+    const t=tot*i/N;
+    let v=0,a=0;
+    if(t<=ta){v=Areal*t;a=Areal;}
+    else if(t<=ta+tc){v=Vpeak;a=0;}
+    else if(t<=ta+tc+td){v=Vpeak-Dreal*(t-ta-tc);a=-Dreal;}
+    v=Math.max(0,v);
+    labs.push((t*1000).toFixed(3));
+    vel.push(parseFloat(v.toFixed(4)));
+    acc.push(parseFloat(a.toFixed(2)));
+  }
+
+  const gc='rgba(255,255,255,0.05)', tc2='#4a5260';
+  const accMax=Math.max(Math.abs(Areal),Math.abs(Dreal))*1.3;
+  const velMax=(isTri?Vpeak:Vmax_in)*1.3;
+
+  const datasets=[
+    {label:'속도',data:vel,borderColor:'#00d4aa',backgroundColor:'rgba(0,212,170,0.07)',
+     fill:true,borderWidth:2,pointRadius:0,tension:0.04,yAxisID:'yVel'},
+    {label:'가속도',data:acc,borderColor:'#e8445a',borderWidth:1.5,borderDash:[5,4],
+     pointRadius:0,tension:0,fill:false,yAxisID:'yAcc'}
+  ];
+  if(isTri){
+    datasets.push({
+      label:'Vpeak',data:Array(N+1).fill(Vpeak),
+      borderColor:'#f5a623',borderWidth:1.5,borderDash:[4,3],
+      pointRadius:0,tension:0,fill:false,yAxisID:'yVel'
+    });
+  }
+
+  if(vtChartInst){vtChartInst.destroy();}
+  vtChartInst=new Chart(document.getElementById('vtChart'),{
+    type:'line',
+    data:{labels:labs,datasets},
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:{duration:300},
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          backgroundColor:'#1a1e25',borderColor:'#2a2f3a',borderWidth:1,
+          titleColor:'#8892a4',bodyColor:'#e8ecf4',
+          titleFont:{family:'IBM Plex Mono',size:11},bodyFont:{family:'IBM Plex Mono',size:11},
+          callbacks:{
+            title:(items)=>'t = '+parseFloat(items[0].label).toFixed(2)+' ms',
+            label:(item)=>{
+              if(item.datasetIndex===0) return '속도: '+item.raw.toFixed(2)+' mm/s';
+              if(item.datasetIndex===1) return '가속도: '+item.raw.toFixed(0)+' mm/s²';
+              return 'Vpeak: '+item.raw.toFixed(2)+' mm/s';
+            }
+          }
+        }
+      },
+      scales:{
+        x:{
+          ticks:{maxTicksLimit:8,color:tc2,font:{family:'IBM Plex Mono',size:10},
+            callback:(val,idx)=>parseFloat(labs[idx]).toFixed(1)+'ms'},
+          grid:{color:gc},border:{color:'#2a2f3a'}
+        },
+        yVel:{
+          type:'linear',position:'left',min:0,max:velMax,
+          title:{display:true,text:'속도 (mm/s)',color:'#00d4aa',font:{family:'IBM Plex Mono',size:10}},
+          ticks:{color:'#00d4aa',font:{family:'IBM Plex Mono',size:10},callback:(v)=>v.toFixed(1)},
+          grid:{color:gc},border:{color:'#2a2f3a'}
+        },
+        yAcc:{
+          type:'linear',position:'right',min:-accMax,max:accMax,
+          title:{display:true,text:'가속도 (mm/s²)',color:'#e8445a',font:{family:'IBM Plex Mono',size:10}},
+          ticks:{color:'#e8445a',font:{family:'IBM Plex Mono',size:10},callback:(v)=>v.toFixed(0)},
+          grid:{drawOnChartArea:false},border:{color:'#2a2f3a'}
+        }
+      }
+    }
+  });
+}
+
+window.addEventListener('load',calculate);
+</script>
+</body>
+</html>
